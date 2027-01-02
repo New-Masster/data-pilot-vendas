@@ -45,8 +45,9 @@ Abra `http://localhost:8501` no navegador. Se estiver executando por PowerShell 
 ## Painel e visualizações
 
 - Os cartões mostram receita, pedidos concluídos, ticket médio, clientes únicos, receita média por cliente e cancelamentos.
+- A barra lateral compacta apresenta as categorias em uma lista vertical de campos clicáveis; é possível escolher várias ao mesmo tempo e, sem seleção, todas são consideradas.
 - **Receita por mês:** clique em uma barra para filtrar o painel pelo mês.
-- **Receita por categoria:** clique em uma barra para selecionar uma categoria.
+- **Receita por categoria:** clique nas barras para adicionar categorias à seleção; os indicadores somam os valores de todas as categorias escolhidas.
 - **Distribuição dos pedidos:** clique em uma fatia para filtrar pelo status (concluído, pendente ou cancelado).
 - O botão **Limpar filtros** remove os filtros dos gráficos e restaura a categoria.
 - Filtros e métricas se refletem na conversa com a IA. Uma categoria mencionada explicitamente na pergunta tem prioridade sobre a selecionada no painel.

@@ -49,7 +49,6 @@ def load_data(category: str | None = None) -> pd.DataFrame:
 
 
 def data_chat(
-    category: str | None,
     filtered_df: pd.DataFrame,
     full_df: pd.DataFrame,
 ) -> None:
@@ -108,21 +107,35 @@ def main() -> None:
         page_icon=":material/analytics:",
         layout="wide",
     )
+    st.html(
+        """
+        <style>
+        section:has(.st-key-category-filter-sidebar):has(button[aria-label="Collapse sidebar"]) {
+            width: min(240px, 85vw) !important;
+            min-width: min(240px, 85vw) !important;
+            max-width: min(240px, 85vw) !important;
+            flex: 0 0 min(240px, 85vw) !important;
+        }
+        </style>
+        """
+    )
 
     st.session_state.setdefault("month_filter", None)
     st.session_state.setdefault("status_filter", None)
-    st.session_state.setdefault("chart_category", None)
+    st.session_state.setdefault("month_chart_version", 0)
+    st.session_state.setdefault("category_chart_version", 0)
+    st.session_state.setdefault("category_pills", [])
+    st.session_state.setdefault("pending_category_pills", None)
+    if st.session_state["pending_category_pills"] is not None:
+        st.session_state["category_pills"] = st.session_state.pop("pending_category_pills")
+        st.session_state["pending_category_pills"] = None
 
     def reset_filters() -> None:
         st.session_state["month_filter"] = None
         st.session_state["status_filter"] = None
-        st.session_state["chart_category"] = None
-        st.session_state["categoria"] = "Todas"
-
-    def category_changed() -> None:
-        st.session_state["chart_category"] = None
-        st.session_state["month_filter"] = None
-        st.session_state["status_filter"] = None
+        st.session_state["category_pills"] = []
+        st.session_state["month_chart_version"] += 1
+        st.session_state["category_chart_version"] += 1
 
     with st.container(horizontal=True, vertical_alignment="bottom"):
         st.title("Visão geral de vendas", icon=":material/analytics:", anchor=False)
@@ -142,19 +155,42 @@ def main() -> None:
         st.stop()
 
     categories = sorted(sales["category"].dropna().astype(str).unique())
-    selected_category = st.sidebar.selectbox(
-        "Categoria",
-        ["Todas"] + categories,
-        bind="query-params",
-        key="categoria",
-        on_change=category_changed,
-    )
-    if st.session_state.get("chart_category"):
-        selected_category = st.session_state["chart_category"]
-    st.sidebar.caption("Os indicadores e o assistente usam o mesmo filtro.")
 
+    def toggle_category(category: str) -> None:
+        selected = set(st.session_state["category_pills"] or [])
+        if category in selected:
+            selected.remove(category)
+        else:
+            selected.add(category)
+        st.session_state["category_pills"] = [
+            item for item in categories if item in selected
+        ]
+        st.session_state["month_filter"] = None
+        st.session_state["status_filter"] = None
+        st.session_state["month_chart_version"] += 1
+        st.session_state["category_chart_version"] += 1
+
+    with st.sidebar:
+        with st.container(key="category-filter-sidebar"):
+            st.write("Categorias")
+            selected_categories = st.session_state["category_pills"] or []
+            for index, category in enumerate(categories):
+                st.button(
+                    category,
+                    key=f"category_select_{index}",
+                    type="primary" if category in selected_categories else "secondary",
+                    on_click=toggle_category,
+                    args=(category,),
+                    width="content",
+                    size="small",
+                )
+            st.caption("Clique para selecionar uma ou mais. Sem seleção, o painel mostra todas.")
+
+    selected_categories = st.session_state["category_pills"] or []
     category_sales = (
-        sales if selected_category == "Todas" else sales.loc[sales["category"] == selected_category]
+        sales
+        if not selected_categories
+        else sales.loc[sales["category"].isin(selected_categories)]
     )
     filtered_sales = category_sales
     if st.session_state["month_filter"] is not None:
@@ -237,7 +273,7 @@ def main() -> None:
                         ],
                     },
                     on_select="rerun",
-                    key="monthly_revenue_chart",
+                    key=f"monthly_revenue_chart_{st.session_state['month_chart_version']}",
                     height=360,
                     alt="Receita mensal dos pedidos concluídos para o filtro selecionado",
                 )
@@ -248,6 +284,7 @@ def main() -> None:
                         month = str(chart_data.iloc[selected_indices[0]]["mes"])
                         if st.session_state["month_filter"] != month:
                             st.session_state["month_filter"] = month
+                            st.session_state["category_chart_version"] += 1
                             st.rerun()
 
         category_source = sales
@@ -285,7 +322,7 @@ def main() -> None:
             with st.card(
                 "Receita por categoria",
                 icon=":material/category:",
-                caption="Clique em uma barra para filtrar",
+                caption="Clique em uma barra para adicionar a categoria",
             ):
                 if category_revenue.empty:
                     st.info("Não há receita por categoria para os filtros atuais.")
@@ -307,20 +344,30 @@ def main() -> None:
                             ],
                         },
                         on_select="rerun",
-                        key="category_revenue_chart",
+                        key=f"category_revenue_chart_{st.session_state['category_chart_version']}",
                         height=max(280, 48 * len(category_revenue)),
                         alt="Receita dos pedidos concluídos por categoria",
                     )
                     selected_groups = category_event.selection.selected
                     if selected_groups:
-                        selected_indices = selected_groups[0].get("data_indices", [])
-                        if selected_indices:
-                            category = str(category_revenue.iloc[selected_indices[0]]["category"])
-                            if st.session_state["chart_category"] != category:
-                                st.session_state["chart_category"] = category
-                                st.session_state["month_filter"] = None
-                                st.session_state["status_filter"] = None
-                                st.rerun()
+                        selected_indices = {
+                            index
+                            for group in selected_groups
+                            for index in group.get("data_indices", [])
+                        }
+                        chart_categories = [
+                            str(category_revenue.iloc[index]["category"])
+                            for index in sorted(selected_indices)
+                            if 0 <= index < len(category_revenue)
+                        ]
+                        next_categories = sorted(set(selected_categories).union(chart_categories))
+                        if chart_categories and next_categories != sorted(selected_categories):
+                            st.session_state["pending_category_pills"] = next_categories
+                            st.session_state["month_chart_version"] += 1
+                            st.session_state["category_chart_version"] += 1
+                            st.session_state["month_filter"] = None
+                            st.session_state["status_filter"] = None
+                            st.rerun()
 
         with status_column:
             with st.card(
@@ -373,14 +420,12 @@ def main() -> None:
                             status = str(row["status"])
                             if st.session_state["status_filter"] != status:
                                 st.session_state["status_filter"] = status
+                                st.session_state["month_chart_version"] += 1
+                                st.session_state["category_chart_version"] += 1
                                 st.rerun()
 
     with conversation:
-        data_chat(
-            None if selected_category == "Todas" else selected_category,
-            filtered_sales,
-            sales,
-        )
+        data_chat(filtered_sales, sales)
 
 
 if __name__ == "__main__":
