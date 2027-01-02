@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datapixel-vendas"
+version = "0.1.0"
+description = "Painel de vendas em Streamlit e Plotly com agente de IA via OpenRouter e limpeza de dados com pandas."
+readme = "README.md"
+requires-python = ">=3.13.14"
+dependencies = [
+    "openrouter>=1.0.3",
+    "pandas>=3.0.3",
+    "pandas-stubs>=3.0.3.260530",
+    "plotly>=6.9.0",
+    "streamlit>=1.59.2",
+    "requests>=2.34.2",
+    "python-dotenv>=1.2.5",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
